@@ -88,3 +88,35 @@ query UserAndCompany {
     name
   }
 }
+
+# A list of objects with fields that take arguments, each of them referencing another object.
+query UsersWithCompanies($size: Int!) {
+  users {
+    __typename
+    id
+    name
+    avatar(size: $size)
+    company {
+      __typename
+      id
+      name
+      logo(size: $size)
+    }
+  }
+}
+
+# Same shape, for reading with `company` embedded in its user. Its fields take no arguments: an embedded
+# object is stored under its field keys, and read back as is.
+query UsersWithEmbeddedCompanies($size: Int!) {
+  users {
+    __typename
+    id
+    name
+    avatar(size: $size)
+    company {
+      __typename
+      id
+      name
+    }
+  }
+}

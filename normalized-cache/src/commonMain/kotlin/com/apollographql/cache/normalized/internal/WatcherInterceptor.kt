@@ -59,7 +59,9 @@ internal class WatcherInterceptor(val cacheManager: CacheManager) : ApolloInterc
      */
     var dataToWatch: Operation.Data? = watchContext.data
     var errorsToWatch: List<Error>? = null
+    // The keys normalized from the data, or the ones the cache read reported: at most one is set.
     var watchedKeys: Set<String>? = null
+    var readKeys: DependentKeys? = null
     var watchedKeysAreStale = true
 
     @Suppress("UNCHECKED_CAST")
@@ -68,6 +70,7 @@ internal class WatcherInterceptor(val cacheManager: CacheManager) : ApolloInterc
         return
       }
       watchedKeysAreStale = false
+      readKeys = null
       val data = dataToWatch
       watchedKeys = if (data == null) {
         null
@@ -146,11 +149,12 @@ internal class WatcherInterceptor(val cacheManager: CacheManager) : ApolloInterc
     fun proceedRecordingData(request: ApolloRequest<D>): Flow<ApolloResponse<D>> {
       return chain.proceed(request)
           .onEach { response ->
-            val readKeys = response.executionContext[DependentKeysContext]?.dependentKeys
-            if (readKeys != null) {
+            val keys = response.executionContext[DependentKeysContext]?.dependentKeys
+            if (keys != null) {
               // Read from the cache, which reported the keys it read: nothing left to compute, and no
               // need to hold on to the data.
-              watchedKeys = readKeys
+              readKeys = keys
+              watchedKeys = null
               watchedKeysAreStale = false
               dataToWatch = null
               errorsToWatch = null
@@ -172,10 +176,11 @@ internal class WatcherInterceptor(val cacheManager: CacheManager) : ApolloInterc
         return true
       }
       computeWatchedKeysIfStale()
-      val watched = watchedKeys ?: return true
-
       @Suppress("UNCHECKED_CAST")
-      return (changedKeys as Set<String>).anyIntersection(watched)
+      changedKeys as Set<String>
+      readKeys?.let { return it.intersects(changedKeys) }
+      val watched = watchedKeys ?: return true
+      return changedKeys.anyIntersection(watched)
     }
 
     return flow {
