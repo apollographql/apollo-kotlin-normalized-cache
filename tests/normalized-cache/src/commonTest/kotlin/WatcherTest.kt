@@ -432,6 +432,47 @@ class WatcherTest {
   }
 
   /**
+   * The keys a cache read reports keep a field's arguments: the same field with other arguments is
+   * another key, which must not reach the watcher, while the one it read must.
+   */
+  @Test
+  fun watchedKeysFromACacheReadKeepTheFieldArguments() = runTest(before = { setUp() }) {
+    val channel = Channel<EpisodeHeroNameWithIdQuery.Data?>()
+
+    val empireQuery = EpisodeHeroNameWithIdQuery(Episode.EMPIRE)
+    apolloClient.enqueueTestResponse(empireQuery, episodeHeroNameWithIdData)
+    val job = launch {
+      apolloClient.query(empireQuery).watch().collect {
+        channel.send(it.data)
+      }
+    }
+
+    // Cache miss is emitted first (null data)
+    assertNull(channel.awaitElement())
+    assertEquals("R2-D2", channel.awaitElement()?.hero?.name)
+
+    // Changing the hero triggers a refetch, which is served from the cache and so is where the
+    // watched keys come from afterwards
+    apolloClient.enqueueTestResponse(empireQuery, episodeHeroNameWithIdChangedData)
+    apolloClient.query(empireQuery).fetchPolicy(FetchPolicy.NetworkOnly).execute()
+    assertEquals("ArTwo", channel.awaitElement()?.hero?.name)
+
+    // `hero(episode: NEWHOPE)` is not what the watcher read
+    val newHopeQuery = EpisodeHeroNameWithIdQuery(Episode.NEWHOPE)
+    val lukeData = EpisodeHeroNameWithIdQuery.Data(EpisodeHeroNameWithIdQuery.Hero("Human", "1000", "Luke Skywalker"))
+    apolloClient.enqueueTestResponse(newHopeQuery, lukeData)
+    apolloClient.query(newHopeQuery).fetchPolicy(FetchPolicy.NetworkOnly).execute()
+    channel.assertEmpty()
+
+    // `hero(episode: EMPIRE)` is
+    apolloClient.enqueueTestResponse(empireQuery, lukeData)
+    apolloClient.query(empireQuery).fetchPolicy(FetchPolicy.NetworkOnly).execute()
+    assertEquals("Luke Skywalker", channel.awaitElement()?.hero?.name)
+
+    job.cancel()
+  }
+
+  /**
    * The initial fetch writes its response to the cache and publishes the changed keys. The watcher
    * subscribes only once those responses are in, so it must not react to its own write.
    */

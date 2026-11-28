@@ -17,9 +17,11 @@ type User {
   name: String!
   email: String!
   avatar(size: Int!): String!
+  company: Company!
 }
 
 type Company {
   id: ID!
   name: String!
+  logo(size: Int!): String!
 }
