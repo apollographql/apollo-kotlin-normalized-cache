@@ -1,0 +1,49 @@
+# Embedded objects holding fields with arguments, aliases and conditions, nested in one another, in a
+# list, and holding a reference to a record of their own.
+query EmbeddedObjects($size: Int!, $uppercase: Boolean!, $lang: String!, $withStreet: Boolean!, $withOffices: Boolean!) {
+  organizations {
+    __typename
+    id
+    name
+    logo(size: $size)
+    hq: headquarters {
+      street @include(if: $withStreet)
+      city(uppercase: $uppercase)
+      lowercaseCity: city(uppercase: false)
+    }
+    offices @include(if: $withOffices) {
+      __typename
+      id
+      label(lang: $lang)
+      englishLabel: label(lang: "en")
+      address {
+        street
+        city(uppercase: $uppercase)
+      }
+      manager {
+        __typename
+        id
+        name
+      }
+    }
+  }
+}
+
+# `headquarters` is selected twice with different conditions, so it is read once for each, and each read
+# holds only its own fields.
+query EmbeddedObjectSelectedTwice($withCity: Boolean!) {
+  organizations {
+    __typename
+    id
+    headquarters {
+      street
+    }
+    ...headquartersCity
+  }
+}
+
+fragment headquartersCity on Organization {
+  headquarters @include(if: $withCity) {
+    city(uppercase: true)
+  }
+}
