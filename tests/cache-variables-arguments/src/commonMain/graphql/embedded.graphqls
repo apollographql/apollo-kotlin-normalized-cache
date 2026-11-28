@@ -1,0 +1,30 @@
+# Types read by EmbeddedFieldsTest, which embeds `headquarters`, `offices` and `address` in their parent.
+
+extend type Query {
+  organizations: [Organization!]!
+}
+
+type Organization {
+  id: ID!
+  name: String!
+  logo(size: Int!): String!
+  headquarters: Address!
+  offices: [Office!]!
+}
+
+type Address {
+  street: String!
+  city(uppercase: Boolean!): String!
+}
+
+type Office {
+  id: ID!
+  label(lang: String!): String!
+  address: Address!
+  manager: Person!
+}
+
+type Person {
+  id: ID!
+  name: String!
+}
